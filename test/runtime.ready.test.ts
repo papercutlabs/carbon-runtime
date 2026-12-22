@@ -119,29 +119,45 @@ async function withProbe(body: (state: ReturnType<typeof probe>['state'], finish
   return state;
 }
 
+// Yields to the event loop until the awaited pass has happened and returned.
+async function passed(s: ReturnType<typeof probe>['state'], polls: number) {
+  while (s.polls < polls || s.running > 0) await new Promise((resolve) => setImmediate(resolve));
+}
+
+// An extra pass is no event to wait for: stay quiet long enough for one to start.
+const QUIET = 100;
+
 test('idle: no hint means no extra passes; hints are lost-wakeup safe, duplicate-safe, never overlap, and stop unsubscribes', async () => {
   const state = await withProbe(async (s, finish) => {
-    await sleep(300);
+    await passed(s, 1);
+    await sleep(QUIET);
     assert.equal(s.polls, 1, 'idle runtime polled again before its interval');
     assert.equal(s.subscribed, 1);
 
     // Lost wakeup: the hint arrives while a pass is running.
     s.onPoll = () => { s.onPoll = null; setTimeout(() => [...s.listeners].forEach((l) => l()), 5); };
+    let hintedAt = Date.now();
     [...s.listeners].forEach((l) => l());
-    await sleep(300);
+    await passed(s, 3);
+    // a lost hint would still get its pass, but only once the interval is out
+    assert.ok(Date.now() - hintedAt < INTERVAL, 'the pass waited for the interval');
+    await sleep(QUIET);
     // one pass for the first hint, one more because a hint landed during it
     assert.equal(s.polls, 3, `polls ${s.polls}`);
 
     // Duplicates: a burst yields bounded passes and never two at once.
     const before = s.polls;
+    hintedAt = Date.now();
     for (let i = 0; i < 20; i++) [...s.listeners].forEach((l) => l());
-    await sleep(300);
+    await passed(s, before + 1);
+    assert.ok(Date.now() - hintedAt < INTERVAL, 'the burst waited for the interval');
+    await sleep(QUIET);
     assert.ok(s.polls - before >= 1 && s.polls - before <= 2, `burst made ${s.polls - before} passes`);
     assert.equal(s.maxRunning, 1);
 
     // Back to idle afterwards.
     const settled = s.polls;
-    await sleep(300);
+    await sleep(QUIET);
     assert.equal(s.polls, settled);
 
     const code = await finish();
