@@ -28,7 +28,7 @@ Where Carbon stops and the other layers of the stack start is set in `strategy/s
 
 ## What a change waits on
 
-1. One check, `check`, which main requires. It is `.github/workflows/check.yml` and runs on every push and pull request.
-2. Files copied from the private `carbon` repository are compared byte for byte only in that repository's check. Change them there first.
-3. One pull request is open, #50. Leave it alone unless your work is that pull request.
+1. One check, `check`, which main requires. It is `.github/workflows/check.yml`. It runs on a GitHub-hosted machine, and it was switched off in GitHub when this line was written (26 December 2026), so no pull request could merge into main. The repository's Actions page shows whether it is still off. Do not remove the requirement or merge around it.
+2. The check in the private `carbon` repository runs this repository's whole test suite at one pinned commit. A fix that check needs reaches it without main: branch from the pinned commit, commit only the fix, and move the pin there. Never delete a branch whose commit is pinned. The pin is the `ref` in that repository's `.github/workflows/check.yml`, and since 23 December 2026 its commit is held only by the branch `pa-671/carbon-pin`.
+3. Files copied from the private `carbon` repository are compared byte for byte only in that repository's check. Change them there first.
 4. Merge through the merge command your own instructions name, not raw `gh pr merge`.
